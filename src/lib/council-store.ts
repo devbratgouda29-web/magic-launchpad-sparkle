@@ -212,10 +212,23 @@ export function setMyName(name: string) {
   localStorage.setItem(K_ME, JSON.stringify(next));
   const c = getCouncil();
   if (c) {
-    const m = c.members.find((x) => x.userTag === next.userTag);
+    const m = c.members.find(
+      (x) => x.userTag === next.userTag || (next.userId && x.userId === next.userId),
+    );
     if (m) {
       m.name = next.name;
       save(c);
+      if (c.id && next.userId) {
+        void safelySync("Update member name", async () => {
+          const { error } = await supabase
+            .from("council_members")
+            .update({ name: next.name })
+            .eq("council_id", c.id!)
+            .eq("user_id", next.userId!);
+          if (error) throw error;
+        });
+      }
+      return;
     }
   }
   emit();
@@ -379,9 +392,21 @@ export async function refreshCouncilFromSupabase(): Promise<Council | null> {
       ...(sameCouncil?.weeklyWinners ? { weeklyWinners: sameCouncil.weeklyWinners } : {}),
       ...(sameCouncil?.wallOfHonor ? { wallOfHonor: sameCouncil.wallOfHonor } : {}),
     };
-    recomputeRanks(refreshed);
-    save(refreshed);
-    return refreshed;
+      recomputeRanks(refreshed);
+  const myDbMember = members.find((m) => m.userId === user.id);
+  if (myDbMember) {
+    const currentMe = getMe();
+    const syncedMe: Me = {
+      ...currentMe,
+      userId: user.id,
+      userTag: myDbMember.userTag,
+      name: myDbMember.name,
+    };
+    localStorage.setItem(K_ME, JSON.stringify(syncedMe));
+  }
+  save(refreshed);
+  return refreshed;
+
   } catch (error) {
     alertCouncilFailure("Sync council", error);
     return getCouncil();
