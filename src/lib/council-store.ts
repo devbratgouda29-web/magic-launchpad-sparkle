@@ -640,19 +640,41 @@ export async function submitJoinRequest(rawTag: string): Promise<JoinRequestOutc
   return { ok: true, status: "pending" };
 }
 
-export function leaveCouncil() {
+export async function leaveCouncil() {
   const c = getCouncil();
-  save(null);
   const councilId = c?.id;
+  save(null);
   if (!councilId) return;
-  void safelySync("Leave council", async () => {
+
+  try {
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError) throw authError;
     if (!user) return;
-    const { error } = await supabase.from("council_members").delete()
-      .eq("council_id", councilId).eq("user_id", user.id);
-    if (error) throw error;
-  });
+
+    const isOnlyMember = (c?.members?.length ?? 0) <= 1;
+    const isLeader = c?.members?.some((m) => m.userId === user.id && m.isLeader) ?? false;
+
+    if (isOnlyMember && isLeader) {
+      const { error: dissolveError } = await supabase
+        .from("councils")
+        .delete()
+        .eq("id", councilId);
+      if (dissolveError) throw dissolveError;
+    } else {
+      const { error } = await supabase
+        .from("council_members")
+        .delete()
+        .eq("council_id", councilId)
+        .eq("user_id", user.id);
+      if (error) throw error;
+    }
+
+    await refreshCouncilFromSupabase();
+    toast.success("Left council");
+  } catch (error) {
+    alertCouncilFailure("Leave council", error);
+    await refreshCouncilFromSupabase();
+  }
 }
 
 export function dissolveCouncil() {
