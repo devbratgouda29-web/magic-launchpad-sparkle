@@ -46,6 +46,7 @@ import {
   processAcademicImage,
   sendChat,
   sendImage,
+  ensureProfileTagSync,
   setMyName,
   setMyUserId,
   subscribeCouncil,
@@ -192,6 +193,9 @@ function WarCouncilPage() {
 
   useEffect(() => {
     setMyUserId(user?.id ?? null);
+    if (user?.id) {
+      void ensureProfileTagSync();
+    }
   }, [user?.id]);
 
   const avatars = useCouncilAvatars(council?.members);
@@ -430,7 +434,11 @@ function CouncilView({
   );
   const [copied, setCopied] = useState(false);
   const [openMember, setOpenMember] = useState<Member | null>(null);
-  const me = council.members.find((m) => m.userTag === meTag);
+  const [confirmAbandon, setConfirmAbandon] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const me = council.members.find(
+    (m) => (userId && m.userId === userId) || m.userTag === meTag,
+  );
   const inCouncil = Boolean(me);
   const isLeader = Boolean(me?.isLeader);
 
@@ -509,14 +517,59 @@ function CouncilView({
 
       <div className="mt-2 flex flex-wrap gap-2">
         <button
-          onClick={() => {
-            if (confirm("Leave this council? Your active seat will open for others.")) leaveCouncil();
-          }}
+          type="button"
+          onClick={() => setConfirmAbandon(true)}
           className="flex items-center gap-1 rounded-md border border-destructive/40 px-3 py-1.5 text-xs text-destructive hover:bg-destructive/10"
         >
           <LogOut className="h-3 w-3" /> Abandon Council
         </button>
       </div>
+
+      {confirmAbandon && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 sm:items-center sm:p-4"
+          onClick={() => !leaving && setConfirmAbandon(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-sm rounded-t-3xl border border-border bg-card p-5 sm:rounded-3xl"
+          >
+            <div className="flex items-center gap-2 text-destructive">
+              <LogOut className="h-4 w-4" />
+              <h3 className="text-base font-bold">Abandon Council?</h3>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              Leave <span className="font-semibold text-foreground">{council.name}</span>? Your active seat will open for others.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={leaving}
+                onClick={() => setConfirmAbandon(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={leaving}
+                onClick={() => {
+                  setLeaving(true);
+                  void leaveCouncil().finally(() => {
+                    setLeaving(false);
+                    setConfirmAbandon(false);
+                  });
+                }}
+              >
+                {leaving ? "Leaving…" : "Yes, Abandon"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {openMember && (
         <ArmoryModal
