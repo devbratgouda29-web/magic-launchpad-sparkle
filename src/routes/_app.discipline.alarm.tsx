@@ -91,10 +91,32 @@ function makePuzzle(): Puzzle {
   return { question: `${a} − ${b}`, answer: a - b };
 }
 
+function readStoredAlarm(): StoredAlarm {
+  if (typeof window === "undefined") {
+    return { time: "06:30", armed: false, trackSrc: TRACKS[0].src };
+  }
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const s = JSON.parse(raw) as Partial<StoredAlarm>;
+      return {
+        time: typeof s.time === "string" && s.time ? s.time : "06:30",
+        armed: typeof s.armed === "boolean" ? s.armed : false,
+        trackSrc:
+          typeof s.trackSrc === "string" && s.trackSrc ? s.trackSrc : TRACKS[0].src,
+      };
+    }
+  } catch {
+    /* ignore */
+  }
+  return { time: "06:30", armed: false, trackSrc: TRACKS[0].src };
+}
+
 function AlarmPage() {
-  const [time, setTime] = useState("06:30");
-  const [armed, setArmed] = useState(false);
-  const [trackSrc, setTrackSrc] = useState(TRACKS[0].src);
+  const initialAlarm = useMemo(() => readStoredAlarm(), []);
+  const [time, setTime] = useState(initialAlarm.time);
+  const [armed, setArmed] = useState(initialAlarm.armed);
+  const [trackSrc, setTrackSrc] = useState(initialAlarm.trackSrc);
   const [triggered, setTriggered] = useState(false);
   const [now, setNow] = useState<Date | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -166,17 +188,6 @@ function AlarmPage() {
       /* ignore */
     }
   }, []);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({ time, armed, trackSrc } satisfies StoredAlarm),
-      );
-    } catch {
-      /* ignore */
-    }
-  }, [time, armed, trackSrc]);
 
   // Tick clock
   useEffect(() => {
