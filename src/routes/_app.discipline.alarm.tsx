@@ -125,6 +125,18 @@ function AlarmPage() {
   const [previewing, setPreviewing] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
+  // Save state whenever time, armed, or track changes
+  useEffect(() => {
+    const payload: StoredAlarm = { time, armed, trackSrc };
+    if (typeof window !== "undefined") {
+      (window as AlarmWindow).__ftlbAlarm = payload;
+    }
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      /* ignore */
+    }
+  }, [time, armed, trackSrc]);
 
   // Close dropdown on outside click
   useEffect(() => {
