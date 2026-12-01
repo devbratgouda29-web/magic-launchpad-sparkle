@@ -186,21 +186,6 @@ function AlarmPage() {
       .catch(() => setPreviewing(false));
   };
 
-  // Restore state
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const s = JSON.parse(raw) as StoredAlarm;
-        if (s.time) setTime(s.time);
-        if (typeof s.armed === "boolean") setArmed(s.armed);
-        if (s.trackSrc) setTrackSrc(s.trackSrc);
-      }
-    } catch {
-      /* ignore */
-    }
-  }, []);
-
   // Tick clock
   useEffect(() => {
     setNow(new Date());
