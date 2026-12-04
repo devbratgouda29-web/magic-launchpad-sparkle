@@ -56,6 +56,8 @@ type StoredAlarm = {
   trackSrc: string;
 };
 
+type AlarmWindow = Window & { __ftlbAlarm?: StoredAlarm };
+
 function pad(n: number) {
   return n.toString().padStart(2, "0");
 }
