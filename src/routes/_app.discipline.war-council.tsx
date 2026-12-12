@@ -820,13 +820,12 @@ function OpenSeatInvite({ councilId, userId }: { councilId?: string; userId: str
     setError(null);
     setMessage(null);
     try {
-      const { data: target, error: lookupError } = await supabase
-        .from("profiles")
-        .select("id, user_tag, full_name")
-        .ilike("user_tag", formattedTag)
-        .limit(1)
-        .maybeSingle();
+      const { data: matches, error: lookupError } = await supabase.rpc(
+        "find_player_by_tag",
+        { _tag: formattedTag },
+      );
       if (lookupError) throw lookupError;
+      const target = matches?.[0] ?? null;
       if (!target) throw new Error("No player found with that tag.");
       if (target.id === userId) throw new Error("You are already in this council.");
 

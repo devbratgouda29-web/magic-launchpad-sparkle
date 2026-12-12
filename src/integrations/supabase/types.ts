@@ -473,13 +473,48 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      public_profiles: {
+        Row: {
+          avatar_url: string | null
+          full_name: string | null
+          id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          avatar_url?: string | null
+          full_name?: string | null
+          id?: string | null
+        }
+        Update: {
+          avatar_url?: string | null
+          full_name?: string | null
+          id?: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       accept_council_invite: { Args: { _invite_id: string }; Returns: string }
       approve_council_join_request: {
         Args: { _request_id: string }
         Returns: string
+      }
+      find_council_by_tag: {
+        Args: { _tag: string }
+        Returns: {
+          council_tag: string
+          id: string
+          member_count: number
+          name: string
+        }[]
+      }
+      find_player_by_tag: {
+        Args: { _tag: string }
+        Returns: {
+          full_name: string
+          id: string
+          user_tag: string
+        }[]
       }
       has_role: {
         Args: {

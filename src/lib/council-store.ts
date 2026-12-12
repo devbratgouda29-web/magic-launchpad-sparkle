@@ -571,27 +571,14 @@ export async function submitJoinRequest(rawTag: string): Promise<JoinRequestOutc
     return { ok: false, error: "Sign in to request to join a council." };
   }
 
-  let target: { id: string; council_tag: string; name: string } | null = null;
+  let target: { id: string; council_tag: string; name: string; member_count: number } | null = null;
   try {
-    const { data: byCouncilTag, error: councilError } = await supabase
-      .from("councils").select("id, council_tag, name")
-      .ilike("council_tag", formattedTag).limit(1).maybeSingle();
-    if (councilError) throw councilError;
-    if (byCouncilTag) {
-      target = byCouncilTag;
-    } else {
-      const { data: memberMatch, error: memberError } = await supabase
-        .from("council_members").select("council_id")
-        .ilike("user_tag", formattedTag).order("created_at", { ascending: true }).limit(1).maybeSingle();
-      if (memberError) throw memberError;
-      if (memberMatch) {
-        const { data: parentCouncil, error: parentError } = await supabase
-          .from("councils").select("id, council_tag, name")
-          .eq("id", memberMatch.council_id).maybeSingle();
-        if (parentError) throw parentError;
-        if (parentCouncil) target = parentCouncil;
-      }
-    }
+    const { data: matches, error: lookupError } = await supabase.rpc(
+      "find_council_by_tag",
+      { _tag: formattedTag },
+    );
+    if (lookupError) throw lookupError;
+    target = matches?.[0] ?? null;
   } catch (error) {
     alertCouncilFailure("Find council", error);
     return { ok: false, error: errorMessage(error) };
@@ -612,11 +599,7 @@ export async function submitJoinRequest(rawTag: string): Promise<JoinRequestOutc
           : "You already sit in a council. Abandon it before joining another.",
       };
     }
-    const { data: roster, error: rosterError } = await supabase
-      .from("council_members").select("user_id")
-      .eq("council_id", target.id);
-    if (rosterError) throw rosterError;
-    if ((roster ?? []).length >= MAX) {
+    if (target.member_count >= MAX) {
       return { ok: false, error: "Council is full (Maximum 5 seats occupied)." };
     }
     const { data: existing, error: existingError } = await supabase

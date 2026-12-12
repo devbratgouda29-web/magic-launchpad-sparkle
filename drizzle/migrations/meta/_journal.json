@@ -29,6 +29,20 @@
       "when": 1794475076552,
       "tag": "0003_allow_authenticated_player_tag_lookup",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797052435987,
+      "tag": "0004_tighten_selected_data_access",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797052607990,
+      "tag": "0005_owner_scope_legacy_previews",
+      "breakpoints": true
     }
   ]
 }

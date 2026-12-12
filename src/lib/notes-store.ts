@@ -1,6 +1,7 @@
 import { IS_TESTING_MODE } from "@/lib/testing-mode";
 import { loadPdfjs } from "@/lib/pdf-engine";
 import { supabase } from "@/integrations/supabase/client";
+import { signNotePreviewUrls } from "@/lib/notes.functions";
 
 /** Language a note is authored in. `both` means the chapter ships both variants. */
 export type NoteLanguage = "hinglish" | "english" | "both";
@@ -362,18 +363,29 @@ export async function signedPreviewUrls(paths: string[]): Promise<string[]> {
     .map(readLegacyLocalFile)
     .filter((u): u is string => Boolean(u));
   const remote = paths.filter((p) => !isLocalPath(p));
-  const groups = new Map<string, string[]>();
-  for (const p of remote) {
-    const b = previewBucketFor(p);
-    groups.set(b, [...(groups.get(b) ?? []), p]);
+  const signedByPath = new Map<string, string>();
+  const noteBucketPaths = remote.filter((path) => previewBucketFor(path) === BUCKET);
+  if (noteBucketPaths.length > 0) {
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(noteBucketPaths, 3600);
+    if (error) console.error("[read] Could not sign note-bucket preview urls", error);
+    for (const item of data ?? []) {
+      if (item.path && item.signedUrl) signedByPath.set(item.path, item.signedUrl);
+    }
   }
-  const signed: string[] = [];
-  for (const [bucket, list] of groups) {
-    const { data, error } = await supabase.storage.from(bucket).createSignedUrls(list, 3600);
-    if (error) console.error("[read] Could not sign preview urls", error);
-    for (const d of data ?? []) if (d.signedUrl) signed.push(d.signedUrl);
+  const legacyPaths = remote.filter((path) => previewBucketFor(path) === "note-previews");
+  if (legacyPaths.length > 0) {
+    try {
+      const signed = await signNotePreviewUrls({ data: { paths: legacyPaths } });
+      for (const item of signed) signedByPath.set(item.path, item.url);
+    } catch (error) {
+      console.error("[read] Could not sign legacy note preview urls", error);
+    }
   }
-  return [...signed, ...local];
+  const remoteUrls = remote.flatMap((path) => {
+    const url = signedByPath.get(path);
+    return url ? [url] : [];
+  });
+  return [...remoteUrls, ...local];
 }
 
 /**

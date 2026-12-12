@@ -118,7 +118,7 @@ export function ReviewsSection({ noteId }: Props) {
                 .in("review_id", ids)
             : Promise.resolve({ data: [] as { review_id: string; vote: number }[] }),
           accountIds.length
-            ? supabase.from("profiles").select("id, full_name").in("id", accountIds)
+            ? supabase.from("public_profiles").select("id, full_name").in("id", accountIds)
             : Promise.resolve({ data: [] as { id: string; full_name: string | null }[] }),
           accountIds.length
             ? supabase

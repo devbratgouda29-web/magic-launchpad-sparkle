@@ -61,6 +61,14 @@ mock.module("@/integrations/supabase/client", () => ({
         return { data: { user: { id: "user-1" } }, error: null };
       },
     },
+    rpc: (functionName, parameters) => ({
+      then(resolve, reject) {
+        calls.push({ rpc: functionName, parameters });
+        const response = results.shift() ?? { data: null, error: remoteError };
+        const outcome = throws ? Promise.reject(remoteError) : Promise.resolve(response);
+        return outcome.then(resolve, reject);
+      },
+    }),
     from: (table) => query(table),
   },
 }));
@@ -162,14 +170,13 @@ describe("forgeCouncil (Supabase primary)", () => {
 describe("submitJoinRequest (leader approval required)", () => {
   test("submits a pending request without creating a council seat", async () => {
     results = [
-      { data: { id: "council-2", council_tag: "#CNL-ABCD", name: "Friends" }, error: null },
+      { data: [{ id: "council-2", council_tag: "#CNL-ABCD", name: "Friends", member_count: 2 }], error: null },
       { data: null, error: null },
-      { data: [], error: null },
       { data: null, error: null },
       { data: null, error: null },
     ];
     expect(await store.submitJoinRequest("cnl-abcd")).toEqual({ ok: true, status: "pending" });
-    expect(calls[0]).toMatchObject({ table: "councils", action: "select", filters: [["ilike", "council_tag", "#CNL-ABCD"]], limit: 1 });
+    expect(calls[0]).toEqual({ rpc: "find_council_by_tag", parameters: { _tag: "#CNL-ABCD" } });
     expect(calls.at(-1)).toMatchObject({
       table: "council_join_requests",
       action: "insert",
@@ -181,19 +188,42 @@ describe("submitJoinRequest (leader approval required)", () => {
 
   test("returns pending when this user already has an open request", async () => {
     results = [
-      { data: { id: "council-2", council_tag: "#CNL-ABCD", name: "Friends" }, error: null },
+      { data: [{ id: "council-2", council_tag: "#CNL-ABCD", name: "Friends", member_count: 2 }], error: null },
       { data: null, error: null },
-      { data: [], error: null },
       { data: [{ id: "request-1" }], error: null },
     ];
     expect(await store.submitJoinRequest("CNL-ABCD")).toEqual({ ok: true, status: "pending" });
-    expect(calls).toHaveLength(4);
+    expect(calls).toHaveLength(3);
   });
 
   test("handles a missing council without creating a request", async () => {
-    results = [{ data: null, error: null }, { data: null, error: null }];
+    results = [{ data: [], error: null }];
     expect(await store.submitJoinRequest("CNL-NONE")).toEqual({ ok: false, error: "No active council found with that tag." });
     expect(store.getCouncil()).toBeNull();
+  });
+
+  test("uses the exact player-tag lookup without reading other councils or rosters", async () => {
+    results = [
+      { data: [{ id: "council-2", council_tag: "#CNL-ABCD", name: "Friends", member_count: 2 }], error: null },
+      { data: null, error: null },
+      { data: null, error: null },
+      { data: null, error: null },
+    ];
+    expect(await store.submitJoinRequest("usr-abcd")).toEqual({ ok: true, status: "pending" });
+    expect(calls[0]).toEqual({ rpc: "find_council_by_tag", parameters: { _tag: "#USR-ABCD" } });
+    expect(calls.some((call) =>
+      call.table === "councils" ||
+      (call.table === "council_members" && call.filters.some(([, column]) => column === "user_tag" || column === "council_id")),
+    )).toBe(false);
+  });
+
+  test("does not submit a request when the tag lookup reports a full council", async () => {
+    results = [
+      { data: [{ id: "council-2", council_tag: "#CNL-ABCD", name: "Friends", member_count: 5 }], error: null },
+      { data: null, error: null },
+    ];
+    expect(await store.submitJoinRequest("CNL-ABCD")).toEqual({ ok: false, error: "Council is full (Maximum 5 seats occupied)." });
+    expect(calls.some((call) => call.table === "council_join_requests" && call.action === "insert")).toBe(false);
   });
 
   test("requires a signed-in user", async () => {
@@ -257,12 +287,21 @@ describe("leaveCouncil", () => {
     expect(store.getCouncil()).toBeNull();
     await flush();
     expect(store.getCouncil()).toBeNull();
-    expect(calls).toEqual([{
-      table: "council_members",
-      action: "delete",
-      payload: null,
-      filters: [["eq", "council_id", "council-1"], ["eq", "user_id", "user-1"]],
-    }]);
+    expect(calls).toEqual([
+      {
+        table: "councils",
+        action: "delete",
+        payload: null,
+        filters: [["eq", "id", "council-1"]],
+      },
+      {
+        table: "council_members",
+        action: "select",
+        payload: null,
+        filters: [["eq", "user_id", "user-1"]],
+        limit: 1,
+      },
+    ]);
   });
 
   test("still clears the local seat when authentication throws", async () => {
