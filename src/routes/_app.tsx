@@ -32,8 +32,10 @@ function AppShell() {
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
-    if (!loading && !session && !modalOpen) openAuthModal("generic");
-  }, [loading, session, modalOpen, openAuthModal]);
+  if (!loading && !session && !modalOpen) openAuthModal("generic");
+}, [loading, session, modalOpen, openAuthModal]);
+```[span_5](start_span)[span_5](end_span)
+
 
   useEffect(() => {
     if (!mounted || loading || !session) return;
