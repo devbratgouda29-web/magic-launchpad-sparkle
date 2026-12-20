@@ -9,6 +9,7 @@ import { playShatter } from "@/lib/fracture-sfx";
 import { prefetchPdfEngine } from "@/lib/pdf-engine";
 import { preloadStaticAssets } from "@/lib/asset-preload";
 import { registerServiceWorker } from "@/lib/register-sw";
+import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/_app")({
   component: AppShell,
@@ -24,12 +25,18 @@ function whenIdle(run: () => void, timeout = 2000) {
 }
 
 function AppShell() {
+  const { session, loading, modalOpen, openAuthModal } = useAuth();
   // Hydration safeguard: every screen below reads localStorage-backed stores,
   // so we only render them after mount to guarantee server/client markup match.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
   useEffect(() => {
+    if (!loading && !session && !modalOpen) openAuthModal("generic");
+  }, [loading, session, modalOpen, openAuthModal]);
+
+  useEffect(() => {
+    if (!mounted || loading || !session) return;
     // Streak/fracture evaluation + audio is gamification, never render-blocking.
     whenIdle(() => {
       const key = "ftlb.fractures.lastCheck";
@@ -49,8 +56,10 @@ function AppShell() {
     // Hold badges, shields and alarm sounds in local memory + offline cache.
     preloadStaticAssets();
     registerServiceWorker();
-  }, []);
+  }, [loading, mounted, session]);
 
+  if (!mounted || loading) return <AuthLoadingScreen />;
+  if (!session) return <AuthRequiredScreen onSignIn={() => openAuthModal("generic")} />;
 
   return (
     <div className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col bg-background">
@@ -67,5 +76,38 @@ function AppShell() {
       </main>
       <BottomNav />
     </div>
+  );
+}
+
+function AuthLoadingScreen() {
+  return (
+    <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-4 bg-background px-6 text-center">
+      <div className="h-9 w-9 animate-spin rounded-full border-2 border-primary/25 border-t-primary" aria-hidden />
+      <div>
+        <p className="text-xs font-black uppercase tracking-[0.28em] text-primary">From The Last Bench</p>
+        <p className="mt-2 text-sm text-muted-foreground">Preparing your study space…</p>
+      </div>
+    </div>
+  );
+}
+
+function AuthRequiredScreen({ onSignIn }: { onSignIn: () => void }) {
+  return (
+    <main className="flex min-h-[100dvh] flex-col items-center justify-center bg-background px-6 text-center">
+      <div className="w-full max-w-sm rounded-3xl border border-border bg-card p-7 shadow-xl">
+        <p className="text-xs font-black uppercase tracking-[0.28em] text-primary">From The Last Bench</p>
+        <h1 className="mt-4 text-2xl font-black tracking-tight text-foreground">Your study space starts here</h1>
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          Sign in or create an account to continue to your dashboard and study tools.
+        </p>
+        <button
+          type="button"
+          onClick={onSignIn}
+          className="mt-6 w-full rounded-2xl bg-primary px-4 py-3 text-sm font-bold text-primary-foreground transition hover:opacity-90"
+        >
+          Continue to sign in
+        </button>
+      </div>
+    </main>
   );
 }
