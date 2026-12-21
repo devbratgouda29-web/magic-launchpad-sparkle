@@ -125,7 +125,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     settleAuthCallback();
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+    let removeAppUrlListener: (() => void) | undefined;
+    void (async () => {
+      try {
+        const cap = (
+          window as unknown as {
+            Capacitor?: { isNativePlatform?: () => boolean };
+          }
+        ).Capacitor;
+        if (!cap?.isNativePlatform?.()) return;
+        const { App } = await import("@capacitor/app");
+        const handle = await App.addListener("appUrlOpen", ({ url }) => {
+          if (!active || !url) return;
+          const parsed = new URL(url);
+          const target = parsed.pathname.includes("reset-password")
+            ? `/reset-password${parsed.search || ""}${parsed.hash || ""}`
+            : `/auth/callback${parsed.search || ""}${parsed.hash || ""}`;
+          window.location.replace(target);
+        });
+        removeAppUrlListener = () => {
+          void handle.remove();
+        };
+      } catch {
+        // Ignore on web or when @capacitor/app isn't bundled
+      }
+    })();
+
+    const { data: sub } = supabase.auth.onAuthStateChange
       try {
         if (!active) return;
         setSession(next);
