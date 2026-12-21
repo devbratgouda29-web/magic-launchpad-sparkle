@@ -178,8 +178,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (active) setLoading(false);
       });
 
-    return () => {
+        return () => {
       active = false;
+      removeAppUrlListener?.();
       try {
         sub.subscription.unsubscribe();
       } catch {
@@ -187,7 +188,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     };
   }, [loadProfile]);
-
 
   const openAuthModal = useCallback((reason: AuthGateReason = "generic") => {
     setModalReason(reason);
@@ -205,9 +205,70 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [session, openAuthModal],
   );
 
+    const syncCouncilProfile = useCallback(
+    async (u: User | null, fullName?: string | null) => {
+      if (!u) return;
+      const resolvedName =
+        (fullName ?? u.user_metadata?.full_name ?? "").trim() || null;
+      try {
+        const council = await import("@/lib/council-store");
+        const maybeSync = (council as Record<string, unknown>).syncUserProfile;
+        if (typeof maybeSync === "function") {
+          await (
+            maybeSync as (input: {
+              id: string;
+              fullName: string | null;
+            }) => Promise<void> | void
+          )({
+            id: u.id,
+            fullName: resolvedName,
+          });
+        }
+      } catch {
+        // Safe fallback if council-store exports a differently named sync helper
+      }
+    },
+    [],
+  );
+
+  const sendPhoneOtp = useCallback(async (phone: string) => {
+    const digits = phone.replace(/\D/g, "");
+    const formatted = phone.trim().startsWith("+")
+      ? `+${digits}`
+      : digits.length === 10
+        ? `+91${digits}`
+        : `+${digits}`;
+    const { error } = await supabase.auth.signInWithOtp({ phone: formatted });
+    if (error) throw error;
+    return formatted;
+  }, []);
+
+  const verifyPhoneOtp = useCallback(
+    async (phone: string, token: string) => {
+      const digits = phone.replace(/\D/g, "");
+      const formatted = phone.trim().startsWith("+")
+        ? `+${digits}`
+        : digits.length === 10
+          ? `+91${digits}`
+          : `+${digits}`;
+      const { data, error } = await supabase.auth.verifyOtp({
+        phone: formatted,
+        token: token.trim(),
+        type: "sms",
+      });
+      if (error) throw error;
+      if (data.session) {
+        setSession(data.session);
+        await loadProfile(data.session.user.id);
+        await syncCouncilProfile(data.session.user);
+      }
+    },
+    [loadProfile, syncCouncilProfile],
+  );
+
   const refreshProfile = useCallback(
     () => loadProfile(session?.user?.id),
-    [loadProfile, session],
+    [loadProfile, session?.user?.id],
   );
 
   const signOut = useCallback(async () => {
@@ -235,6 +296,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       openAuthModal,
       closeAuthModal,
       requireAuth,
+      sendPhoneOtp,
+      verifyPhoneOtp,
       refreshProfile,
       signOut,
     }),
@@ -247,10 +310,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       openAuthModal,
       closeAuthModal,
       requireAuth,
+      sendPhoneOtp,
+      verifyPhoneOtp,
       refreshProfile,
       signOut,
     ],
   );
+
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
