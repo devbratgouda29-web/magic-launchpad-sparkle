@@ -49,9 +49,12 @@ type AuthContextValue = {
   closeAuthModal: () => void;
   /** Returns true when signed in; otherwise opens the modal and returns false. */
   requireAuth: (reason?: AuthGateReason) => boolean;
+  sendPhoneOtp: (phone: string) => Promise<string>;
+  verifyPhoneOtp: (phone: string, token: string) => Promise<void>;
   refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
 };
+
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
