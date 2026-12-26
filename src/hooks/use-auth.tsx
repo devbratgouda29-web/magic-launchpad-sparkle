@@ -151,7 +151,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     })();
 
-    const { data: sub } = supabase.auth.onAuthStateChange
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
       try {
         if (!active) return;
         setSession(next);
