@@ -134,7 +134,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
         ).Capacitor;
         if (!cap?.isNativePlatform?.()) return;
-        const { App } = await import("@capacitor/app");
+        const capAppModule = "@capacitor/app";
+        const { App } = await import(/* @vite-ignore */ capAppModule);
         const handle = await App.addListener("appUrlOpen", ({ url }) => {
           if (!active || !url) return;
           const parsed = new URL(url);
